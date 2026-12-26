@@ -39,7 +39,7 @@ export function Toggle({ label, hint, value, onChange }: { label: string; hint?:
 export function Slider({ label, hint, value, min, max, step, format, onChange }: {
   label: string; hint?: string; value: number; min: number; max: number; step: number; format: (v: number) => string; onChange: (v: number) => void
 }) {
-  const set = (v: number) => onChange(Math.min(max, Math.max(min, Math.round(v / step) * step)))
+  const set = (v: number) => onChange(Math.min(max, Math.max(min, Number((Math.round(v / step) * step).toFixed(4)))))
   return (
     <div className="slider">
       <div className="slider-head"><span>{label}</span><b>{format(value)}</b></div>

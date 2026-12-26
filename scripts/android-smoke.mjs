@@ -19,9 +19,8 @@ async function until(what, f, ms = 60000) {
   throw new Error(`시간 초과: ${what} (마지막 값: ${JSON.stringify(last)})`)
 }
 
-async function main() {
-  adb('install', '-r', process.argv[2])
-  adb('logcat', '-c')
+/** 앱을 켜고 WebView에 접속해 JS 실행 함수를 돌려준다 */
+async function launch() {
   adb('shell', 'am', 'start', '-W', '-n', `${PKG}/.MainActivity`)
   const target = await until('WebView 접속', async () => {
     const pid = adb('shell', 'pidof', PKG).toString().trim()
@@ -34,12 +33,18 @@ async function main() {
   let id = 0
   const waiting = new Map()
   ws.onmessage = m => { const d = JSON.parse(m.data); waiting.get(d.id)?.(d); waiting.delete(d.id) }
-  const js = async expression => {
+  return async expression => {
     const n = ++id
     const r = await new Promise(ok => { waiting.set(n, ok); ws.send(JSON.stringify({ id: n, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true, userGesture: true } })) })
     if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description ?? r.result.exceptionDetails.text)
     return r.result.result.value
   }
+}
+
+async function main() {
+  adb('install', '-r', process.argv[2])
+  adb('logcat', '-c')
+  let js = await launch()
   const click = text => until(`버튼 "${text}"`, () => js(`(() => { const b = [...document.querySelectorAll('button')].find(b => !b.disabled && (b.ariaLabel === ${JSON.stringify(text)} || b.innerText.includes(${JSON.stringify(text)}))); b?.click(); return !!b })()`))
 
   console.log('WebView', await js('navigator.userAgent'))
@@ -61,9 +66,8 @@ async function main() {
   adb('shell', 'input', 'keyevent', 'KEYCODE_BACK') // 일시정지
   await until('뒤로가기 → 일시정지', () => js(`!!document.querySelector('.bigplay')`))
   adb('shell', 'am', 'force-stop', PKG)
-  ws.close()
-  adb('shell', 'am', 'start', '-W', '-n', `${PKG}/.MainActivity`)
-  await sleep(6000)
+  js = await launch()
+  await until('다시 켠 뒤에도 곡 유지', () => js(`document.querySelectorAll('.songs li').length === 2`))
   shot('3-after-restart')
 }
 
