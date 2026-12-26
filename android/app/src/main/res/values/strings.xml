@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Neon Piano</string>
+    <string name="title_activity_main">Neon Piano</string>
+    <string name="package_name">com.neonpiano.app</string>
+    <string name="custom_url_scheme">com.neonpiano.app</string>
+</resources>
