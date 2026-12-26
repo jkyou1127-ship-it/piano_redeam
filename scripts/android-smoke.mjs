@@ -45,6 +45,8 @@ async function launch() {
 }
 
 async function main() {
+  // 안드로이드가 전체 화면 앱에 처음 한 번 띄우는 안내창이 키 입력을 가로채지 않게 미리 확인 처리
+  adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed')
   adb('install', '-r', process.argv[2])
   adb('logcat', '-c')
   let js = await launch()
@@ -66,15 +68,7 @@ async function main() {
   console.log('연주 화면', view)
   if (!(view[0] > view[1])) throw new Error('연주 화면이 가로로 전환되지 않았습니다')
 
-  // 첫 전체 화면 안내 같은 시스템 창이 키를 가져가면 먼저 닫는다
-  await until('앱 창 포커스', () => {
-    const f = focus()
-    console.log('포커스', f)
-    if (f.includes(PKG)) return true
-    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
-    return false
-  }, 20000)
-  await js(`window.__back = 0; document.addEventListener('backbutton', () => window.__back++)`)
+  await until('앱 창 포커스', () => focus().includes(PKG), 20000)
   adb('shell', 'input', 'keyevent', 'KEYCODE_BACK') // 일시정지
   await until('뒤로가기 → 일시정지', () => js(`!!document.querySelector('.bigplay')`))
   adb('shell', 'am', 'force-stop', PKG)
@@ -94,7 +88,7 @@ try {
   try { shot('error') } catch { /* 화면을 찍을 수 없음 */ }
   try {
     console.error('포커스:', focus())
-    console.error('화면:', await probe?.(`JSON.stringify({ back: window.__back, text: document.body.innerText.slice(0, 400) })`))
+    console.error('화면:', await probe?.(`JSON.stringify(document.body.innerText.slice(0, 400))`))
     const pid = adb('shell', 'pidof', PKG).toString().trim()
     console.error(adb('logcat', '-d', `--pid=${pid}`, '-t', '200').toString())
   } catch (err) { console.error('진단 실패', err.message) }
