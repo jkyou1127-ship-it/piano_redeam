@@ -97,6 +97,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with: { pattern: 'NeonPiano-*', merge-multiple: true }
-      - run: gh release create "$GITHUB_REF_NAME" NeonPiano*.apk --repo "$GITHUB_REPOSITORY" --title "Neon Piano $GITHUB_REF_NAME" --generate-notes
+      # GitHub 웹에서 릴리스를 먼저 만들었으면 APK만 첨부하고, 태그만 푸시했으면 릴리스를 새로 만든다
+      - run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" NeonPiano*.apk --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" NeonPiano*.apk --repo "$GITHUB_REPOSITORY" --title "Neon Piano $GITHUB_REF_NAME" --generate-notes
+          fi
         env:
           GH_TOKEN: ${{ github.token }}
