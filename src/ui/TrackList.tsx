@@ -1,4 +1,6 @@
 import { trackColors } from '../game/renderer'
+import { themeOf } from '../game/themes'
+import { useSettings } from '../storage/settings'
 import type { Role, Song } from '../midi/types'
 import { Seg } from './controls'
 
@@ -19,7 +21,7 @@ export function defaultRoles(song: Song): Role[] {
 }
 
 export function TrackList({ song, roles, onChange }: { song: Song; roles: Role[]; onChange: (r: Role[]) => void }) {
-  const colors = trackColors(song)
+  const colors = trackColors(song, themeOf(useSettings().theme))
   return (
     <div className="tracks">
       {song.tracks.map((t, i) => (

@@ -1,11 +1,25 @@
 import { bleAvailable, connectBle, scanBle, useMidiStatus } from '../input/midiInput'
 import { setSettings, useSettings } from '../storage/settings'
+import { THEMES } from '../game/themes'
 import { Seg, Slider, Toggle } from './controls'
 
 export function SettingsPanel() {
   const s = useSettings()
   return (
     <>
+      <div className="field"><span>테마</span>
+        <div className="themes" role="radiogroup" aria-label="테마">
+          {THEMES.map(t => (
+            <button key={t.id} role="radio" aria-checked={t.id === s.theme} className={t.id === s.theme ? 'on' : ''} onClick={() => setSettings({ theme: t.id })}>
+              <i style={{ background: `linear-gradient(${t.sky[0]}, ${t.sky[1]})` }}><b style={{ background: t.left, boxShadow: `0 0 10px ${t.left}` }} /><b style={{ background: t.right, boxShadow: `0 0 10px ${t.right}` }} /></i>
+              {t.name}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="field"><span>모션 효과<small>불꽃 줄기, 타오르는 배경, 화음에 반응하는 원. 느리거나 어지러우면 낮추세요</small></span>
+        <Seg label="모션 효과" value={s.motion} onChange={motion => setSettings({ motion })} options={[['off', '끔'], ['normal', '보통'], ['full', '화려하게']]} />
+      </div>
       <Slider label="낙하 속도 (하이 스피드)" value={s.hiSpeed} min={0.5} max={6} step={0.25} format={v => `×${v.toFixed(2)}`} onChange={hiSpeed => setSettings({ hiSpeed })} />
       <Slider label="오디오 싱크" value={s.offsetMs} min={-200} max={200} step={5} format={v => `${v > 0 ? '+' : ''}${v}ms`}
         hint="소리가 노트보다 늦게 들리면 +, 빨리 들리면 − 쪽으로 옮기세요. 블루투스 이어폰은 보통 +100~200ms입니다." onChange={offsetMs => setSettings({ offsetMs })} />

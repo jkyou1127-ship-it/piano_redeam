@@ -2,15 +2,15 @@ import type { Note, Role, Song } from '../midi/types'
 import type { RangeMode } from '../storage/settings'
 import { FULL_VIEW, HIGH, isBlack, KeyLayout, LOW, viewFor, type View } from './keyboard'
 import type { Grade } from './judge'
+import { Effects, type Motion } from './effects'
 import type { GameSession } from './session'
+import { themeOf, type Theme } from './themes'
 
-export const RIGHT = '#22e6ff', LEFT = '#ff3fa4'
-const EXTRA = ['#a6ff4d', '#ffb020', '#9d7bff', '#ff6b4a', '#4dffc3', '#ffe14d']
-/** 트랙별 색: 오른손 시안, 왼손 마젠타, 나머지는 순서대로 */
-export function trackColors(song: Song): string[] {
+/** 트랙별 색: 오른손·왼손은 테마의 두 주색, 나머지는 순서대로 */
+export function trackColors(song: Song, theme: Theme): string[] {
   let i = 0
   const melodic = song.tracks.filter(t => !t.drum).length
-  return song.tracks.map(t => t.hand === 'R' ? RIGHT : t.hand === 'L' ? LEFT : melodic === 1 ? RIGHT : EXTRA[i++ % EXTRA.length])
+  return song.tracks.map(t => t.hand === 'R' ? theme.right : t.hand === 'L' ? theme.left : melodic === 1 ? theme.right : theme.extra[i++ % theme.extra.length])
 }
 export const GRADE_COLOR: Record<Grade | 'WRONG', string> = {
   PERFECT: '#fff27a', GREAT: '#5dffb0', GOOD: '#6cb8ff', MISS: '#ff5470', WRONG: '#ff5470',
@@ -23,9 +23,7 @@ const mix = (hex: string, k: number) => {
   return `rgb(${[16, 8, 0].map(s => Math.round(((n >> s) & 255) * k)).join(',')})`
 }
 
-interface Particle { x: number; y: number; vx: number; vy: number; life: number; color: string }
-
-export interface RenderOptions { hiSpeed: number; range: RangeMode; labels: boolean }
+export interface RenderOptions { hiSpeed: number; range: RangeMode; labels: boolean; theme: string; motion: Motion }
 
 export class Renderer {
   layout = new KeyLayout(FULL_VIEW, 100)
@@ -39,7 +37,10 @@ export class Renderer {
   private maxEnd: Float64Array
   private colors: string[]
   private darks: string[]
-  private particles: Particle[] = []
+  private fx: Effects
+  private theme: Theme
+  private lastT = 0
+  private wasPressed = new Set<number>()
   private seenFeedback = 0
   private fixedView: View = FULL_VIEW
   private view: View | null = null
@@ -47,13 +48,15 @@ export class Renderer {
   private last = 0
   private bg: CanvasGradient | null = null
 
-  constructor(private canvas: HTMLCanvasElement, private song: Song) {
+  constructor(private canvas: HTMLCanvasElement, private song: Song, theme: string) {
     this.g = canvas.getContext('2d', { alpha: false, desynchronized: true }) ?? canvas.getContext('2d')!
     this.notes = song.notes
     this.maxEnd = new Float64Array(this.notes.length)
     let m = 0
     this.notes.forEach((n, i) => { m = Math.max(m, n.end); this.maxEnd[i] = m })
-    this.colors = trackColors(song)
+    this.theme = themeOf(theme)
+    this.fx = new Effects(this.g, this.theme)
+    this.colors = trackColors(song, this.theme)
     this.darks = this.colors.map(c => mix(c, 0.62))
   }
 
@@ -66,10 +69,21 @@ export class Renderer {
     this.canvas.width = Math.round(r.width * this.dpr)
     this.canvas.height = Math.round(r.height * this.dpr)
     this.keyTop = Math.round(this.h - Math.min(210, Math.max(84, this.h * 0.32)))
-    this.bg = this.g.createLinearGradient(0, 0, 0, this.keyTop)
-    this.bg.addColorStop(0, '#05060f')
-    this.bg.addColorStop(1, '#0d1030')
+    this.paintSky()
     this.viewKey = ''
+  }
+  private paintSky() {
+    this.bg = this.g.createLinearGradient(0, 0, 0, this.keyTop)
+    this.theme.sky.forEach((c, i) => this.bg!.addColorStop(i, c))
+  }
+  private setTheme(id: string) {
+    const t = themeOf(id)
+    if (t === this.theme) return
+    this.theme = t
+    this.colors = trackColors(this.song, t)
+    this.darks = this.colors.map(c => mix(c, 0.62))
+    this.fx.setTheme(t)
+    this.paintSky()
   }
 
   /** 화면 좌표 → 건반 */
@@ -137,12 +151,18 @@ export class Renderer {
 
   draw(s: GameSession, pressed: ReadonlyMap<number, boolean>, o: RenderOptions) {
     if (!this.w) return
+    this.setTheme(o.theme)
     const { g, w, h, keyTop } = this
     const now = performance.now()
     const dt = Math.min(0.05, (now - this.last) / 1000)
     this.last = now
     const t = s.position()
     const { roles, rate, loop, mode } = s.opt
+    const theme = this.theme
+    this.fx.step(dt)
+    // 되감기나 건너뛰기는 타건으로 보지 않는다
+    const from = s.state === 'playing' && t > this.lastT && t - this.lastT < 0.25 ? this.lastT : t
+    this.lastT = t
     const ahead = (3 / o.hiSpeed) * rate
     const pps = keyTop / ahead
     this.updateView(roles, o.range, t, ahead, dt)
@@ -152,24 +172,27 @@ export class Renderer {
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
     g.fillStyle = this.bg!
     g.fillRect(0, 0, w, keyTop)
+    this.fx.background(o.motion, w, keyTop, now, dt)
 
     // 레인: 검은건반 음영 + 옥타브 경계
     for (let m = LOW; m <= HIGH; m++) {
       if (!L.visible(m)) continue
       if (isBlack(m)) { g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(L.x(m), 0, L.blackW, keyTop) }
-      else if (m % 12 === 0 || m % 12 === 5) { g.fillStyle = m % 12 ? 'rgba(130,150,255,.07)' : 'rgba(130,150,255,.2)'; g.fillRect(L.x(m), 0, 1, keyTop) }
+      else if (m % 12 === 0 || m % 12 === 5) { g.fillStyle = `rgba(${theme.lane},${m % 12 ? 0.07 : 0.2})`; g.fillRect(L.x(m), 0, 1, keyTop) }
     }
     // 박자선
     const beats = this.song.beats
     let bi = 0, bh = beats.length
     while (bi < bh) { const m = (bi + bh) >> 1; if (beats[m].time < t) bi = m + 1; else bh = m }
     for (let i = bi; i < beats.length && beats[i].time < t + ahead; i++) {
-      g.fillStyle = beats[i].down ? 'rgba(150,170,255,.24)' : 'rgba(150,170,255,.07)'
+      g.fillStyle = `rgba(${theme.lane},${beats[i].down ? 0.24 : 0.07})`
       g.fillRect(0, yOf(beats[i].time), w, 1)
     }
 
     // ── 노트
     const active = new Map<number, string>()
+    const tint = new Map<number, string>() // 지금 칠 노트의 색: 직접 쳐도 그 색으로 불꽃이 난다
+    const onsets: Note[] = []
     const first = this.firstVisible(t)
     let count = 0
     for (let i = first; i < this.notes.length && this.notes[i].start < t + ahead; i++) count++
@@ -183,7 +206,11 @@ export class Renderer {
       const auto = role === 'auto' || mode === 'listen'
       const color = this.colors[n.track]
       const sounding = n.start <= t && !outside
-      if (sounding && auto) active.set(n.midi, color)
+      if (!outside && n.start <= t + 0.15 * rate) tint.set(n.midi, color)
+      if (sounding && auto) {
+        active.set(n.midi, color)
+        if (n.start > from) onsets.push(n)
+      }
       const x = L.x(n.midi) + 1, nw = Math.max(2, L.w(n.midi) - 2)
       const y1 = Math.min(keyTop, yOf(n.start)), y0 = Math.max(-20, yOf(n.end))
       const nh = Math.max(4, y1 - y0 - 1)
@@ -191,7 +218,7 @@ export class Renderer {
       if (fancy && !outside) {
         const a = g.globalAlpha
         g.fillStyle = color
-        g.globalAlpha = a * (sounding ? 0.3 : 0.13)
+        g.globalAlpha = a * (sounding ? 0.4 : 0.13)
         this.box(x - 4, y0 - 4, nw + 8, nh + 8, 8)
         g.globalAlpha = a
       }
@@ -201,6 +228,10 @@ export class Renderer {
         g.globalAlpha *= 0.45
         g.fillStyle = '#fff'
         this.box(x + 2, y1 - Math.min(5, nh), nw - 4, Math.min(3, nh), 2) // 치는 지점 하이라이트
+        if (sounding && o.motion !== 'off') { // 소리 나는 동안 노트 속이 달아오른다
+          g.globalAlpha *= 0.6 + 0.3 * Math.sin(now / 60)
+          this.box(x + nw * 0.3, y0 + 3, nw * 0.4, nh - 4, 4)
+        }
       }
     }
     g.globalAlpha = 1
@@ -222,16 +253,21 @@ export class Renderer {
     const colorOf = new Map<number, string>(active)
     for (const [m, good] of pressed) colorOf.set(m, good || mode === 'listen' ? '#fff27a' : '#ff5470')
 
-    // 눌린 건반 위 빛기둥
+    // ── 타건 연출
+    const fx = this.fx
+    const strike = (m: number, c: string, v: number) => {
+      if (L.visible(m)) fx.hit(o.motion, m, L.center(m), keyTop, L.w(m), c, v)
+    }
+    for (const n of onsets) strike(n.midi, this.colors[n.track], n.vel)
+    for (const [m, good] of pressed) if (good && !this.wasPressed.has(m)) strike(m, tint.get(m) ?? theme.right, 0.8)
+    this.wasPressed = new Set(pressed.keys())
     g.globalCompositeOperation = 'lighter'
     for (const [m, c] of colorOf) {
       if (!L.visible(m)) continue
-      const beam = g.createLinearGradient(0, keyTop - 110, 0, keyTop)
-      beam.addColorStop(0, 'rgba(0,0,0,0)')
-      beam.addColorStop(1, c)
-      g.globalAlpha = 0.5
-      g.fillStyle = beam
-      g.fillRect(L.x(m), keyTop - 110, L.w(m), 110)
+      const wrong = pressed.get(m) === false && mode !== 'listen'
+      const color = wrong ? c : tint.get(m) ?? c
+      fx.beam(wrong ? 'off' : o.motion, L.x(m), L.w(m), keyTop, color, now)
+      if (!wrong && s.state === 'playing') fx.hold(o.motion, L.center(m), keyTop, L.w(m), color, dt)
     }
     g.globalAlpha = 1
     g.globalCompositeOperation = 'source-over'
@@ -249,7 +285,7 @@ export class Renderer {
       else if (hint.has(m)) { g.fillStyle = '#5dffb0'; g.globalAlpha = 0.35 + 0.5 * pulse; this.box(x + 0.5, keyTop + 2, kw - 1, hh - 2, 4); g.globalAlpha = 1 }
     }
     for (let m = LOW; m <= HIGH; m++) if (!isBlack(m) && L.visible(m)) {
-      paint(m, '#dfe4f7', kh)
+      paint(m, theme.white, kh)
       if (o.labels && (L.whiteW > 24 || m % 12 === 0)) {
         g.fillStyle = m % 12 === 0 ? '#3a4170' : '#8b92b8'
         g.font = `600 ${Math.min(12, Math.max(8, L.whiteW * 0.5))}px ${FONT}`
@@ -257,41 +293,27 @@ export class Renderer {
         g.fillText(NAMES[m % 12] + (m % 12 === 0 ? Math.floor(m / 12) - 1 : ''), L.center(m), h - 7)
       }
     }
-    for (let m = LOW; m <= HIGH; m++) if (isBlack(m) && L.visible(m)) paint(m, '#12152c', blackH)
+    for (let m = LOW; m <= HIGH; m++) if (isBlack(m) && L.visible(m)) paint(m, theme.black, blackH)
 
-    // 판정선
-    g.fillStyle = 'rgba(34,230,255,.25)'
-    g.fillRect(0, keyTop - 4, w, 8)
-    g.fillStyle = '#bff8ff'
+    // 건반으로 번지는 빛과 판정선
+    g.globalCompositeOperation = 'lighter'
+    for (const [m, c] of colorOf) if (L.visible(m) && (pressed.get(m) !== false || mode === 'listen')) fx.spill(o.motion, L.x(m), L.w(m), keyTop, kh, tint.get(m) ?? c)
+    g.globalCompositeOperation = 'source-over'
+    g.fillStyle = theme.right
+    for (const [half, alpha] of o.motion === 'off' ? [[4, 0.25]] : [[11, 0.1], [7, 0.16], [4, 0.3]]) { g.globalAlpha = alpha + fx.energy * 0.12; g.fillRect(0, keyTop - half, w, half * 2) }
+    g.globalAlpha = 1
+    g.fillStyle = theme.line
     g.fillRect(0, keyTop - 1, w, 2)
 
-    this.effects(s, now, dt)
+    this.effects(s, now, dt, o)
     this.hud(s, now)
   }
 
-  private effects(s: GameSession, now: number, dt: number) {
+  private effects(s: GameSession, now: number, dt: number, o: RenderOptions) {
     const { g, keyTop, layout: L } = this
-    for (const f of s.feedback) {
-      if (f.at <= this.seenFeedback) continue
-      if (f.kind === 'MISS' || f.kind === 'WRONG') continue
-      const n = f.kind === 'PERFECT' ? 12 : 7
-      for (let i = 0; i < n && this.particles.length < 240; i++) this.particles.push({
-        x: L.center(f.midi), y: keyTop, vx: (Math.random() - 0.5) * 190, vy: -80 - Math.random() * 230, life: 1, color: GRADE_COLOR[f.kind],
-      })
-    }
+    for (const f of s.feedback) if (f.at > this.seenFeedback && f.kind === 'PERFECT' && L.visible(f.midi)) this.fx.hit(o.motion, f.midi, L.center(f.midi), keyTop, L.w(f.midi), GRADE_COLOR.PERFECT, 0.25)
     this.seenFeedback = now
-    g.globalCompositeOperation = 'lighter'
-    this.particles = this.particles.filter(p => {
-      p.life -= dt * 2.2
-      if (p.life <= 0) return false
-      p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 420 * dt
-      g.globalAlpha = p.life
-      g.fillStyle = p.color
-      const r = 1.5 + p.life * 2
-      g.fillRect(p.x - r, p.y - r, r * 2, r * 2)
-      return true
-    })
-    g.globalCompositeOperation = 'source-over'
+    this.fx.draw(dt)
     // 건반 위 판정 표시
     g.textAlign = 'center'
     g.font = `800 11px ${FONT}`
@@ -335,7 +357,7 @@ export class Renderer {
       }
       g.textAlign = 'right'
       text(st.score.toLocaleString(), w - 12, 26, 20, '#fff')
-      text(`${st.accuracy.toFixed(2)}%`, w - 12, 43, 13, '#22e6ff', 700)
+      text(`${st.accuracy.toFixed(2)}%`, w - 12, 43, 13, this.theme.right, 700)
       g.textAlign = 'left'
       let y = 20
       for (const k of ['PERFECT', 'GREAT', 'GOOD', 'MISS'] as const) { text(`${k} ${st[k]}`, 12, y, 11, GRADE_COLOR[k], 700); y += 14 }

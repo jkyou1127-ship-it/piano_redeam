@@ -1,6 +1,8 @@
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import { useSyncExternalStore } from 'react'
 import type { PianoEngine } from '../audio/engine'
+import { themeOf } from '../game/themes'
+import { getSettings } from '../storage/settings'
 import { dataUrlBody, pickFormat, videoName, videoSize } from './format'
 
 interface VideoSaverPlugin {
@@ -112,7 +114,7 @@ export class Recorder {
     g.textBaseline = 'middle'
     const u = Math.min(c.width, c.height) / 12
     card.forEach((t, i) => {
-      g.fillStyle = i === 1 ? '#22e6ff' : '#e9ecff'
+      g.fillStyle = i === 1 ? themeOf(getSettings().theme).right : '#e9ecff'
       g.font = `${i === 1 ? 800 : 600} ${i === 1 ? u * 1.7 : u * 0.8}px system-ui, sans-serif`
       g.fillText(t, c.width / 2, c.height / 2 + (i - (card.length - 1) / 2) * u * 1.9, c.width * 0.92)
     })

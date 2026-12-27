@@ -201,7 +201,7 @@ export function PlayScreen({ meta, song, req, audioProgress, onExit }: {
   // ── 렌더 루프
   useEffect(() => {
     const el = canvas.current!
-    const r = renderer.current = new Renderer(el, song)
+    const r = renderer.current = new Renderer(el, song, getSettings().theme)
     r.resize()
     if (import.meta.env.DEV) Object.assign(window, { __neon: { session, renderer: r } }) // 브라우저 자동 테스트용
     const ro = new ResizeObserver(() => r.resize())

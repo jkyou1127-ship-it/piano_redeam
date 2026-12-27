@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { getEngine } from '../audio/engine'
 import type { Mode } from '../game/session'
 import { startMidi } from '../input/midiInput'
 import type { Role, Song } from '../midi/types'
 import type { SongMeta } from '../storage/db'
-import { getSettings } from '../storage/settings'
+import { applyTheme } from '../game/themes'
+import { getSettings, useSettings } from '../storage/settings'
 import { checkUpdate } from '../update'
 import { Library } from './Library'
 import { PlayScreen } from './PlayScreen'
@@ -18,6 +19,8 @@ type Screen =
   | { at: 'play'; meta: SongMeta; song: Song; base: Song; req: PlayRequest }
 
 export function App() {
+  const { theme } = useSettings()
+  useLayoutEffect(() => applyTheme(theme), [theme])
   const [screen, setScreen] = useState<Screen>({ at: 'library' })
   const [audio, setAudio] = useState(0)
 

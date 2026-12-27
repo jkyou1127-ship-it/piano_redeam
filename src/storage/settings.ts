@@ -1,3 +1,5 @@
+import type { Motion } from '../game/effects'
+import type { ThemeId } from '../game/themes'
 import { useSyncExternalStore } from 'react'
 
 /** 기기에서 나는 피아노 소리: 자동(피아노가 연결되면 끔) / 항상 켬 / 항상 끔 */
@@ -14,13 +16,16 @@ export interface Settings {
   touchAssist: boolean
   strayBreaksCombo: boolean
   labels: boolean
+  theme: ThemeId
+  motion: Motion
   orientation: 'landscape' | 'auto'
 }
 
 const KEY = 'neon-piano-settings'
 const DEFAULTS: Settings = {
   hiSpeed: 1.5, offsetMs: 0, metronome: false, range: 'mine', volume: 0.8,
-  appSound: 'auto', autoUpdate: true, touchAssist: true, strayBreaksCombo: false, labels: true, orientation: 'landscape',
+  appSound: 'auto', autoUpdate: true, touchAssist: true, strayBreaksCombo: false, labels: true, theme: 'fire',
+  motion: globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'normal' : 'full', orientation: 'landscape',
 }
 
 let current: Settings = DEFAULTS
