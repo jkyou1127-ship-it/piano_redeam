@@ -14,9 +14,12 @@ export function SettingsPanel() {
           options={[['mine', '내 파트'], ['song', '곡 전체'], ['follow', '자동 추적'], ['full', '88건반']]} />
       </div>
       <Slider label="피아노 음량" value={s.volume} min={0} max={1} step={0.05} format={v => `${Math.round(v * 100)}%`} onChange={volume => setSettings({ volume })} />
+      <div className="field"><span>기기 피아노 소리<small>자동: 피아노가 연결되면 끄고, 없으면 켭니다. 감상 모드에서는 항상 납니다</small></span>
+        <Seg label="기기 피아노 소리" value={s.appSound} onChange={appSound => setSettings({ appSound })}
+          options={[['auto', '자동'], ['on', '항상 켬'], ['off', '항상 끔']]} />
+      </div>
       <Toggle label="메트로놈" value={s.metronome} onChange={metronome => setSettings({ metronome })} />
       <Toggle label="터치 보정" hint="손가락 바로 옆의 정답 건반으로 맞춰 줍니다 (터치 전용)" value={s.touchAssist} onChange={touchAssist => setSettings({ touchAssist })} />
-      <Toggle label="내가 누른 건반 소리" hint="소리가 나는 디지털 피아노를 연결했다면 끄세요" value={s.keySound} onChange={keySound => setSettings({ keySound })} />
       <Toggle label="오타 시 콤보 끊기" value={s.strayBreaksCombo} onChange={strayBreaksCombo => setSettings({ strayBreaksCombo })} />
       <Toggle label="건반 이름 표시" value={s.labels} onChange={labels => setSettings({ labels })} />
       <Toggle label="연주 화면 가로 고정" value={s.orientation === 'landscape'} onChange={v => setSettings({ orientation: v ? 'landscape' : 'auto' })} />

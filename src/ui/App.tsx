@@ -5,6 +5,7 @@ import { startMidi } from '../input/midiInput'
 import type { Role, Song } from '../midi/types'
 import type { SongMeta } from '../storage/db'
 import { getSettings } from '../storage/settings'
+import { checkUpdate } from '../update'
 import { Library } from './Library'
 import { PlayScreen } from './PlayScreen'
 import { SongSetup } from './SongSetup'
@@ -25,7 +26,13 @@ export function App() {
     if (!e.loaded) void e.load(setAudio).then(() => setAudio(1))
     else setAudio(1)
     void startMidi()
+    void checkUpdate()
+    let last = Date.now()
+    // 앱을 켜 둔 채 며칠이 지나도 새 버전을 알 수 있게 다시 열 때 확인한다
+    const again = () => { if (!document.hidden && Date.now() - last > 6 * 3600e3) { last = Date.now(); void checkUpdate() } }
+    document.addEventListener('visibilitychange', again)
     void navigator.storage?.persist?.().catch(() => {}) // 저장 공간이 부족해도 곡이 지워지지 않도록 요청
+    return () => document.removeEventListener('visibilitychange', again)
   }, [])
 
   if (screen.at === 'library') return <Library onOpen={(meta, song) => setScreen({ at: 'setup', meta, song })} />

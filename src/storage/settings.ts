@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
+/** 기기에서 나는 피아노 소리: 자동(피아노가 연결되면 끔) / 항상 켬 / 항상 끔 */
+export type AppSound = 'auto' | 'on' | 'off'
 export type RangeMode = 'mine' | 'song' | 'follow' | 'full'
 export interface Settings {
   hiSpeed: number
@@ -7,7 +9,8 @@ export interface Settings {
   metronome: boolean
   range: RangeMode
   volume: number
-  keySound: boolean
+  appSound: AppSound
+  autoUpdate: boolean
   touchAssist: boolean
   strayBreaksCombo: boolean
   labels: boolean
@@ -17,11 +20,14 @@ export interface Settings {
 const KEY = 'neon-piano-settings'
 const DEFAULTS: Settings = {
   hiSpeed: 1.5, offsetMs: 0, metronome: false, range: 'mine', volume: 0.8,
-  keySound: true, touchAssist: true, strayBreaksCombo: false, labels: true, orientation: 'landscape',
+  appSound: 'auto', autoUpdate: true, touchAssist: true, strayBreaksCombo: false, labels: true, orientation: 'landscape',
 }
 
 let current: Settings = DEFAULTS
-try { current = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } } catch { /* 손상된 설정은 기본값으로 */ }
+try {
+  const { keySound: _old, ...saved } = JSON.parse(localStorage.getItem(KEY) ?? '{}')
+  current = { ...DEFAULTS, ...saved }
+} catch { /* 손상된 설정은 기본값으로 */ }
 const subs = new Set<() => void>()
 
 export const getSettings = () => current

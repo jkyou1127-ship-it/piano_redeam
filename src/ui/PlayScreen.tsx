@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
+import { appSoundOn, hasPiano } from '../audio/appSound'
 import { getEngine } from '../audio/engine'
 import { rank, type Stats } from '../game/judge'
 import { Renderer } from '../game/renderer'
 import { GameSession, MIN_LOOP } from '../game/session'
-import { onMidi } from '../input/midiInput'
+import { onMidi, useMidiStatus } from '../input/midiInput'
 import type { Role, Song } from '../midi/types'
 import { updateMeta, type SongMeta } from '../storage/db'
 import { getSettings, setSettings, useSettings } from '../storage/settings'
@@ -42,7 +43,25 @@ export function PlayScreen({ meta, song, req, audioProgress, onExit }: {
   // 설정 즉시 반영
   session.opt.offset = settings.offsetMs / 1000
   session.opt.metronome = settings.metronome
-  useEffect(() => engine.setVolume(settings.volume), [engine, settings.volume])
+
+  // 피아노가 연결되면 기기 소리를 끈다. 스피커 버튼으로 바꾼 값은 피아노를 뽑거나 꽂기 전까지 유지
+  const piano = hasPiano(useMidiStatus().devices)
+  const [manual, setManual] = useState<boolean | null>(null)
+  const sound = manual ?? appSoundOn(settings.appSound, piano, req.mode === 'listen')
+  useEffect(() => {
+    engine.setVolume(sound ? settings.volume : 0)
+    return () => engine.setVolume(settings.volume)
+  }, [engine, sound, settings.volume])
+  const before = useRef<boolean | null>(null)
+  useEffect(() => {
+    const first = before.current === null
+    before.current = piano
+    setManual(null)
+    if (first && !piano) return
+    const on = appSoundOn(settings.appSound, piano, req.mode === 'listen')
+    say(`${piano ? '피아노 연결됨' : '피아노 연결 끊김'} · 기기 소리 ${on ? '켬' : '끔'}`)
+  }, [piano])
+  useEffect(() => setManual(null), [settings.appSound])
   useEffect(() => { session.opt.strayBreaksCombo = settings.strayBreaksCombo }, [session, settings.strayBreaksCombo])
 
   useEffect(() => { lockLandscape(settings.orientation === 'landscape'); return () => lockLandscape(false) }, [settings.orientation])
@@ -93,7 +112,7 @@ export function PlayScreen({ meta, song, req, audioProgress, onExit }: {
         counts.set(midi, (counts.get(midi) ?? 0) + 1)
         pressed.set(midi, target !== null || session.state !== 'playing')
         // 터치는 세기를 알 수 없으므로 맞힌 노트의 원래 세기로 소리 낸다
-        if (getSettings().keySound) engine.noteOn(midi, vel ?? target?.vel ?? 0.6)
+        engine.noteOn(midi, vel ?? target?.vel ?? 0.6)
       },
       up(midi: number) {
         const n = (counts.get(midi) ?? 1) - 1
@@ -242,6 +261,7 @@ export function PlayScreen({ meta, song, req, audioProgress, onExit }: {
         <span className="time"><span ref={clock}>0:00</span>/{fmtTime(song.duration)}</span>
         <button className={`chip${loop || marking !== null ? ' on' : ''}`} onClick={markLoop} aria-label="구간 반복">{loop ? 'A-B ✕' : marking !== null ? 'B 지정' : 'A-B'}</button>
         <button className="chip" onClick={() => setDrawer(true)} aria-label="재생 속도">{session.opt.rate.toFixed(2)}x</button>
+        <IconButton icon={sound ? 'sound' : 'mute'} label={sound ? '기기 피아노 소리 끄기' : '기기 피아노 소리 켜기'} active={sound} onClick={() => setManual(!sound)} />
         <IconButton icon="metro" label="메트로놈" active={settings.metronome} onClick={() => setSettings({ metronome: !settings.metronome })} />
         <IconButton icon="gear" label="연주 옵션" onClick={() => { pause(); setDrawer(true) }} />
       </header>

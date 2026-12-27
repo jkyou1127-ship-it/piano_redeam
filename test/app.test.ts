@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest'
+import { appSoundOn, hasPiano } from '../src/audio/appSound'
+import { pickUpdate, type Release } from '../src/update'
+
+describe('기기 피아노 소리', () => {
+  it('자동: 피아노가 있으면 끄고 없으면 켠다', () => {
+    expect([appSoundOn('auto', true, false), appSoundOn('auto', false, false), appSoundOn('auto', true, true)]).toEqual([false, true, true])
+    expect([appSoundOn('on', true, false), appSoundOn('off', false, true)]).toEqual([true, false])
+  })
+  it('가상 MIDI 포트는 피아노로 치지 않는다', () => {
+    expect([hasPiano([]), hasPiano([{ type: 'virtual' }]), hasPiano([{ type: 'virtual' }, { type: 'bluetooth' }])]).toEqual([false, false, true])
+  })
+})
+
+describe('업데이트 고르기', () => {
+  const rel = (n: string, over: object = {}, asset: object = {}): Release => ({
+    tag_name: n, name: `앱 ${n}`, ...over,
+    assets: [{ name: 'NeonPiano.apk', digest: `sha256:${'a'.repeat(64)}`, browser_download_url: `https://github.com/jkyou1127-ship-it/piano_redeam/releases/download/${n}/NeonPiano.apk`, ...asset }],
+  })
+  it('가장 새로운 빌드를 고른다', () => {
+    expect(pickUpdate([rel('build-9'), rel('build-12'), rel('v9.9.9'), rel('build-10')], 8)?.code).toBe(12)
+    expect(pickUpdate([rel('build-9')], 9)).toBeNull()
+  })
+  it('초안·해시 없음·다른 주소는 무시한다', () => {
+    expect(pickUpdate([rel('build-20', { draft: true }), rel('build-21', {}, { digest: null }), rel('build-22', {}, { browser_download_url: 'https://evil.example/NeonPiano.apk' })], 1)).toBeNull()
+  })
+})

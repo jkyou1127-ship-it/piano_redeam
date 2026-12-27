@@ -1,7 +1,7 @@
 // 에뮬레이터/기기에 APK를 설치하고 WebView 디버깅 포트로 접속해 핵심 흐름을 확인한다.
 // 사용법: node scripts/android-smoke.mjs <apk>   (adb 필요, 추가 패키지 불필요)
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 
 const PKG = 'com.neonpiano.app'
 const adb = (...a) => execFileSync('adb', a, { maxBuffer: 64e6 })
@@ -57,9 +57,34 @@ async function main() {
   console.log('네이티브 MIDI', JSON.stringify(midi))
   if (typeof midi?.supported !== 'boolean') throw new Error('NativeMidi 플러그인이 응답하지 않습니다')
 
+  const info = await js(`Capacitor.Plugins.Updater.info()`)
+  console.log('업데이터', JSON.stringify(info))
+  if (!(info?.versionCode > 0)) throw new Error('Updater 플러그인이 응답하지 않습니다')
+
   await click('데모 곡 추가')
   await until('곡 저장', () => js(`document.querySelectorAll('.songs li').length === 2`))
   shot('1-library')
+
+  // 악보 PDF를 기기 안에서 읽어 채보로 만든다
+  const pdf = readFileSync(new URL('../test/fixtures/ode.pdf', import.meta.url)).toString('base64')
+  const began = Date.now()
+  await js(`(() => {
+    const d = new DataTransfer()
+    d.items.add(new File([Uint8Array.from(atob('${pdf}'), c => c.charCodeAt(0))], 'sheet.pdf', { type: 'application/pdf' }))
+    const i = document.querySelector('[data-testid=sheet]')
+    i.files = d.files
+    i.dispatchEvent(new Event('change', { bubbles: true }))
+  })()`)
+  await until('악보 인식', () => js(`(() => { const e = document.querySelector('.sheet .error'); if (e) return 'ERR ' + e.innerText; return document.querySelector('.sheet .btn.primary') ? 'ok' : '' })()`), 240000)
+  const read = await js(`document.querySelector('.sheet-body').innerText`)
+  console.log(`악보 인식 ${((Date.now() - began) / 1000).toFixed(1)}초:`, read.replace(/\n+/g, ' | '))
+  if (!read.includes('16마디 · 94음')) throw new Error('악보 인식 결과가 다릅니다')
+  shot('1b-sheet')
+  await click('채보 만들기')
+  await until('채보 저장', () => js(`!!document.querySelector('.modes')`))
+  await click('뒤로')
+  await until('목록 3곡', () => js(`document.querySelectorAll('.songs li').length === 3`))
+
   await click('환희의 송가')
   await click('감상')
   await until('재생 진행', () => js(`document.querySelector('.time')?.innerText.startsWith('0:03')`))
@@ -73,7 +98,7 @@ async function main() {
   await until('뒤로가기 → 일시정지', () => js(`!!document.querySelector('.bigplay')`))
   adb('shell', 'am', 'force-stop', PKG)
   js = await launch()
-  await until('다시 켠 뒤에도 곡 유지', () => js(`document.querySelectorAll('.songs li').length === 2`))
+  await until('다시 켠 뒤에도 곡 유지', () => js(`document.querySelectorAll('.songs li').length === 3`))
   shot('3-after-restart')
 }
 

@@ -124,3 +124,8 @@ h3 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 8px 0; }
   .time { order: 10; }
   .playbar .icon-btn:nth-child(3) { margin-right: auto; }
 }
+.meter { height: 8px; margin: 14px 0 10px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--cyan); transition: width .3s; }
+.sheet .btn + .muted, .stack { margin-top: 10px; }
+.update { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; padding: 10px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--cyan); }
+.update span { flex: 1; font-size: 14px; }

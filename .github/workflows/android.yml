@@ -106,3 +106,20 @@ jobs:
           fi
         env:
           GH_TOKEN: ${{ github.token }}
+
+  # 기본 브랜치에 올라온 빌드는 자동으로 릴리스한다. 앱의 자동 업데이트가 이 build-번호 릴리스를 본다
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    needs: [build, smoke]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: NeonPiano-apk }
+      - run: |
+          gh release create "build-$N" NeonPiano.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Neon Piano 1.1.$N" --generate-notes --latest
+        env:
+          N: ${{ github.run_number }}
+          GH_TOKEN: ${{ github.token }}

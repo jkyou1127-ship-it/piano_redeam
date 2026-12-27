@@ -1,6 +1,6 @@
-# Neon Piano — 내 MIDI로 즐기는 낙하 노트 리듬게임
+# Neon Piano — 내 MIDI와 악보로 즐기는 낙하 노트 리듬게임
 
-기기에 있는 `.mid` 파일을 불러와 감상하고, 연습하고, 리듬게임으로 플레이하는 안드로이드 앱입니다.
+기기에 있는 `.mid` 파일이나 악보 PDF를 불러와 감상하고, 연습하고, 리듬게임으로 플레이하는 안드로이드 앱입니다.
 React + TypeScript + Vite + Capacitor 8, USB/블루투스 MIDI는 자체 네이티브 플러그인(Android `MidiManager`)으로 처리합니다.
 
 ## APK 받기
@@ -9,11 +9,11 @@ React + TypeScript + Vite + Capacitor 8, USB/블루투스 MIDI는 자체 네이�
 저장소의 **Actions → Android APK → 최근 실행 → Artifacts → `NeonPiano-apk`** 를 받아 압축을 풀고 휴대폰에서 `NeonPiano.apk`를 설치하세요.
 (처음 한 번 "출처를 알 수 없는 앱 설치" 허용이 필요합니다.)
 
-버전 태그를 푸시하면 Releases에 APK가 올라갑니다.
+기본 브랜치에 푸시하면 에뮬레이터 검사까지 통과한 APK가 **Releases에 `build-번호`로 자동 등록**됩니다. 압축 없이 바로 받을 수 있습니다.
 
-```bash
-git tag v1.0.0 && git push origin v1.0.0
-```
+### 자동 업데이트
+
+앱을 켜면 위 Releases에서 새 빌드를 찾아 미리 내려받고, 첫 화면에 `설치` 버튼을 띄웁니다. 받은 파일은 SHA-256으로 검증하고, 서명이 다르면 안드로이드가 설치를 거부합니다. 안드로이드 정책상 설치 확인은 매번 한 번 눌러야 하고, 처음에는 "이 출처 허용"도 켜야 합니다. 설정에서 끌 수 있습니다. 저장소를 비공개로 바꾸면 동작하지 않습니다.
 
 **직접 빌드** — Node 22+, JDK 21, Android SDK 36(Android Studio)이 필요합니다.
 
@@ -46,7 +46,17 @@ npm run apk
 - **구간 반복**: 시작할 곳에서 `A-B`, 끝낼 곳에서 `B 지정`, 다시 누르면 해제.
 - **오디오 싱크**: 소리가 노트보다 늦게 들리면 +, 빨리 들리면 −.
 - **건반 범위**: 휴대폰 터치로는 `내 파트`(기본)나 `자동 추적`이 넓어서 치기 편합니다.
-- **USB 건반**은 OTG 케이블로 꽂으면 자동 연결, **블루투스 MIDI**는 첫 화면의 건반 아이콘에서 검색합니다. 스스로 소리가 나는 디지털 피아노라면 `내가 누른 건반 소리`를 끄세요.
+- **USB 건반**은 OTG 케이블로 꽂으면 자동 연결, **블루투스 MIDI**는 첫 화면의 건반 아이콘에서 검색합니다. 
+- **기기 피아노 소리**: 피아노가 연결되면 자동으로 꺼지고(반주 포함), 뽑으면 다시 켜집니다. 감상 모드에서는 계속 납니다. 연주 화면의 스피커 버튼으로 바로 바꿀 수 있고, 설정에서 `항상 켬`/`항상 끔`으로 고정할 수 있습니다. 메트로놈은 별개입니다.
+
+### 악보 PDF → 채보
+
+`악보 PDF 불러오기`에서 파일을 고르면 기기 안에서(인터넷 없이) 음표를 읽어 채보로 만듭니다. 그림(JPG/PNG)도 됩니다.
+
+- 잘 읽는 것: 컴퓨터로 조판한 피아노 악보, 깨끗한 스캔본. 정확도: 개발에 쓰지 않은 피아노·합창 악보에서 음높이와 박자가 모두 맞은 비율(F1)이 곡에 따라 85~99%
+- 읽는 것: 음표·쉼표·점·보·꼬리, 음자리표와 조·박자 변경, 임시표, 셋잇단·여섯잇단, 붙임줄, 여러 성부, 도돌이표(선택)
+- **읽지 못하는 것**: 손글씨 악보, 비스듬한 사진, 타브 악보, 옥타브(8va) 표시, 1번·2번 괄호, 꾸밈음, 빠르기 글자, 셈여림·페달
+- 박자가 맞지 않는 마디는 번호로 알려 줍니다. 완벽하지 않으므로 어려운 곡은 MIDI 파일이 더 정확합니다.
 
 지원 파일: 표준 MIDI Format 0/1, 템포·박자 변화, SMPTE 시간, RMID 포장. Format 2는 지원하지 않습니다.
 
@@ -54,11 +64,13 @@ npm run apk
 
 ```
 src/midi/     파서(midi-file + 노트/템포 조립), 내장 데모
+src/omr/      악보 인식 (기호 검출 모델 → 오선·박자 해석 → MIDI)
 src/game/     판정, 재생 세션(시간·루프·대기), 캔버스 렌더러
 src/audio/    WebAudio 샘플러
 src/input/    MIDI 입력 (네이티브 플러그인 / Web MIDI)
 src/storage/  IndexedDB 곡 목록, 설정
-android/app/src/main/java/com/neonpiano/app/NativeMidiPlugin.java
+android/app/src/main/java/com/neonpiano/app/NativeMidiPlugin.java, UpdaterPlugin.java
+tools/omr/    인식 모델 학습 스크립트
 ```
 
 ```bash
@@ -68,3 +80,5 @@ npm test
 ## 크레딧
 
 피아노 음원: [Salamander Grand Piano V3](https://archive.org/details/SalamanderGrandPianoV3) © Alexander Holm, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). 모노 변환, 길이 제한, Ogg 변환을 거쳤습니다(`scripts/prepare-samples.sh`).
+
+악보 인식: [PDF.js](https://github.com/mozilla/pdf.js)(Apache 2.0), [ONNX Runtime Web](https://github.com/microsoft/onnxruntime)(MIT). 모델은 직접 학습했습니다(`tools/omr/`). 학습 자료 생성에 [Verovio](https://www.verovio.org)(LGPL), [music21](https://github.com/cuthbertLab/music21)(BSD), SMuFL 글꼴(SIL OFL)을 썼습니다.
