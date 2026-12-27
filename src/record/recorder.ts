@@ -1,7 +1,7 @@
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import { useSyncExternalStore } from 'react'
 import type { PianoEngine } from '../audio/engine'
-import { pickFormat, videoName, videoSize } from './format'
+import { dataUrlBody, pickFormat, videoName, videoSize } from './format'
 
 interface VideoSaverPlugin {
   begin(o: { name: string; mime: string }): Promise<void>
@@ -26,7 +26,7 @@ const FPS = 30
 
 const base64 = (b: Blob) => new Promise<string>((ok, no) => {
   const r = new FileReader()
-  r.onload = () => ok((r.result as string).split(',')[1] ?? '')
+  r.onload = () => ok(dataUrlBody(r.result as string))
   r.onerror = () => no(r.error)
   r.readAsDataURL(b)
 })

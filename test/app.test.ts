@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { appSoundOn, hasPiano } from '../src/audio/appSound'
-import { pickFormat, videoName, videoSize } from '../src/record/format'
+import { dataUrlBody, pickFormat, videoName, videoSize } from '../src/record/format'
 import { pickUpdate, type Release } from '../src/update'
 
 describe('기기 피아노 소리', () => {
@@ -33,6 +33,9 @@ describe('녹화 형식', () => {
   })
   it('긴 변 1280 이하, 16의 배수', () => {
     expect([videoSize(2400, 1000), videoSize(1000, 2400), videoSize(740, 314)]).toEqual([[1280, 528], [528, 1280], [736, 320]])
+  })
+  it('형식 이름에 쉼표가 있어도 영상 데이터만 꺼낸다', () => {
+    expect(dataUrlBody('data:video/webm;codecs=vp8,opus;base64,GkXf')).toBe('GkXf')
   })
   it('파일 이름에 쓸 수 없는 글자를 뺀다', () => {
     expect(videoName('a/b: "c"?', new Date(2026, 0, 2, 3, 4, 5), 'mp4')).toBe('a b c 20260102-030405.mp4')

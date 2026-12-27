@@ -23,3 +23,6 @@ export function videoName(title: string, now: Date, ext: string): string {
   const safe = title.replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || '연주'
   return `${safe} ${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}-${p(now.getHours())}${p(now.getMinutes())}${p(now.getSeconds())}.${ext}`
 }
+
+/** data URL의 base64 부분. 형식 이름(codecs=vp8,opus)에도 쉼표가 있으므로 마지막 쉼표를 기준으로 자른다 */
+export const dataUrlBody = (url: string) => url.slice(url.lastIndexOf(',') + 1)
