@@ -84,6 +84,14 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back none
           disable-animations: true
           script: node scripts/android-smoke.mjs NeonPiano.apk
+      - name: 녹화 영상 내용 확인
+        run: |
+          command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg >/dev/null)
+          ffprobe -v error -show_entries stream=codec_name,width,height -of csv smoke/recording.video
+          ffmpeg -hide_banner -i smoke/recording.video -af volumedetect -f null - 2>&1 | tee probe.txt | grep -E "time=|_volume" | tr '\r' '\n' | tail -3
+          ffmpeg -v error -y -ss 3 -i smoke/recording.video -frames:v 1 smoke/recording.png
+          grep -q "Video:" probe.txt
+          ! grep -q "max_volume: -91" probe.txt && grep -q "max_volume" probe.txt
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: smoke-screenshots, path: smoke/, if-no-files-found: ignore }

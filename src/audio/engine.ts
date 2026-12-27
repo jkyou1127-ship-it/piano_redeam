@@ -28,6 +28,10 @@ function synthBuffer(ctx: BaseAudioContext, midi: number): AudioBuffer {
 export class PianoEngine implements Clock, SoundSink {
   readonly ctx: AudioContext
   private master: GainNode
+  /** 음량·음소거와 무관한 원래 소리. 자동 연주와 직접 친 소리를 나눠 녹화 때 따로 맞춘다 */
+  private autoBus: GainNode
+  private liveBus: GainNode
+  private capture: { dest: MediaStreamAudioDestinationNode; nodes: AudioNode[] } | null = null
   private clickGain: GainNode
   private buffers: Map<number, AudioBuffer>[] = [new Map(), new Map()]
   private synth = new Map<number, AudioBuffer>()
@@ -51,6 +55,10 @@ export class PianoEngine implements Clock, SoundSink {
     limiter.connect(this.ctx.destination)
     this.master = this.ctx.createGain()
     this.master.connect(limiter)
+    this.autoBus = this.ctx.createGain()
+    this.liveBus = this.ctx.createGain()
+    this.autoBus.connect(this.master)
+    this.liveBus.connect(this.master)
     this.clickGain = this.ctx.createGain()
     this.clickGain.gain.value = 0.5
     this.clickGain.connect(this.ctx.destination)
@@ -88,6 +96,42 @@ export class PianoEngine implements Clock, SoundSink {
 
   setVolume(v: number) { this.master.gain.setTargetAtTime(v * 1.6, this.ctx.currentTime, 0.02) }
 
+  /**
+   * 녹화용 소리. 기기 소리를 꺼도(피아노 연결 시) 영상에는 들어간다.
+   * 자동 연주는 화면보다 delay만큼 먼저 만들어지므로 그만큼 늦춰 화면과 맞춘다.
+   */
+  startCapture(delay: number): MediaStream {
+    this.stopCapture()
+    const dest = this.ctx.createMediaStreamDestination()
+    const limiter = this.ctx.createDynamicsCompressor()
+    limiter.threshold.value = -10
+    limiter.ratio.value = 12
+    limiter.attack.value = 0.002
+    const level = this.ctx.createGain()
+    level.gain.value = 0.6
+    const late = this.ctx.createDelay(1)
+    late.delayTime.value = Math.min(1, Math.max(0, delay))
+    // 캔버스를 그린 뒤 영상 프레임으로 잡히기까지 걸리는 만큼 소리 전체를 늦춘다
+    const frame = this.ctx.createDelay(0.2)
+    frame.delayTime.value = 0.06
+    level.connect(frame).connect(limiter).connect(dest)
+    late.connect(level)
+    this.autoBus.connect(late)
+    this.clickGain.connect(late)
+    this.liveBus.connect(level)
+    this.capture = { dest, nodes: [late, level, frame, limiter] }
+    return dest.stream
+  }
+  stopCapture() {
+    if (!this.capture) return
+    const [late, level] = this.capture.nodes
+    this.autoBus.disconnect(late)
+    this.clickGain.disconnect(late)
+    this.liveBus.disconnect(level)
+    this.capture.nodes.forEach(n => n.disconnect())
+    this.capture = null
+  }
+
   // ── Clock: currentTime은 오디오 버퍼 단위로 계단식 증가하므로 performance 시계로 매끄럽게 보간한다
   at(perfMs: number): number {
     const raw = this.ctx.currentTime
@@ -121,6 +165,7 @@ export class PianoEngine implements Clock, SoundSink {
     const src = this.ctx.createBufferSource()
     src.buffer = buf
     src.playbackRate.value = 2 ** ((midi - root) / 12)
+    const bus = scheduled ? this.autoBus : this.liveBus
     const gain = this.ctx.createGain()
     gain.gain.value = Math.pow(Math.max(0.08, vel) / layerVel, 1.4)
     src.connect(gain)
@@ -128,8 +173,8 @@ export class PianoEngine implements Clock, SoundSink {
       const lp = this.ctx.createBiquadFilter() // 여린 음은 어둡게
       lp.type = 'lowpass'
       lp.frequency.value = 1200 + vel * 12000
-      gain.connect(lp).connect(this.master)
-    } else gain.connect(this.master)
+      gain.connect(lp).connect(bus)
+    } else gain.connect(bus)
     const v: Voice = { src, gain, midi, startAt: when, scheduled }
     this.voices.add(v)
     src.onended = () => { this.voices.delete(v); gain.disconnect() }

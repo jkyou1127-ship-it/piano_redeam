@@ -23,12 +23,13 @@ export function SongSetup({ meta, base, onBack, onStart }: {
   const song = useMemo(() => split ? splitHands(base) : base, [base, split])
   const [roles, setRoles] = useState<Role[]>(() => saved && saved.roles.length === song.tracks.length ? saved.roles : defaultRoles(song))
   const [rate, setRate] = useState(saved?.rate ?? 1)
+  const [record, setRecord] = useState(false)
   const nothingToPlay = !roles.includes('play')
 
   function start(mode: Mode) {
     const patch = { playedAt: Date.now(), config: { roles, split, rate } }
     void updateMeta(meta.id, patch).catch(() => {})
-    onStart({ mode, roles, rate }, song, { ...meta, ...patch })
+    onStart({ mode, roles, rate, record }, song, { ...meta, ...patch })
   }
 
   return (
@@ -54,6 +55,7 @@ export function SongSetup({ meta, base, onBack, onStart }: {
       </section>
       <section className="card">
         <Slider label="재생 속도" value={rate} min={0.25} max={1.5} step={0.05} format={v => `${v.toFixed(2)}x`} onChange={setRate} />
+        <Toggle label="녹화하며 시작" hint="연주 화면과 피아노 소리를 영상으로 갤러리에 저장합니다. 연주 중 녹화 버튼으로도 할 수 있습니다" value={record} onChange={setRecord} />
       </section>
     </main>
   )

@@ -5,6 +5,7 @@ const ICONS = {
   back: 'M15 5l-7 7 7 7', play: 'M8 5v14l11-7z', pause: 'M8 5v14M16 5v14', restart: 'M5 5v5h5M5.5 10a7 7 0 1 1-.6 4',
   gear: 'M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6', close: 'M6 6l12 12M18 6L6 18', trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
   sound: 'M4 9v6h4l5 4V5L8 9zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11', mute: 'M4 9v6h4l5 4V5L8 9zM17 9.5l5 5M22 9.5l-5 5',
+  rec: 'M12 5a7 7 0 1 0 .01 0zM12 9.5a2.5 2.5 0 1 0 .01 0z',
   plus: 'M12 5v14M5 12h14', metro: 'M9 4h6l4 16H5zM12 15l5-9', midi: 'M4 6h16v12H4zM9 6v7M15 6v7M9 18v-5M15 18v-5',
 }
 export type IconName = keyof typeof ICONS

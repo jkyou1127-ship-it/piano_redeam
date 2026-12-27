@@ -5,6 +5,7 @@ import { rank, type Stats } from '../game/judge'
 import { Renderer } from '../game/renderer'
 import { GameSession, MIN_LOOP } from '../game/session'
 import { onMidi, useMidiStatus } from '../input/midiInput'
+import { Recorder, useRecord } from '../record/recorder'
 import type { Role, Song } from '../midi/types'
 import { updateMeta, type SongMeta } from '../storage/db'
 import { getSettings, setSettings, useSettings } from '../storage/settings'
@@ -82,8 +83,38 @@ export function PlayScreen({ meta, song, req, audioProgress, onExit }: {
       say(`${session.loopCount}회차 ${s.accuracy.toFixed(1)}% · 최대 콤보 ${s.maxCombo}`)
     }
     lastLoop.current = session.loopCount
-    if (session.state === 'finished') saveBest()
+    if (session.state === 'finished') { saveBest(); endCard() }
+    else recorder.current?.run(session.state === 'playing')
     rerender()
+  }
+  // ── 녹화
+  const recorder = useRef<Recorder | null>(null)
+  const recordPhase = useRecord().phase
+  const recording = recordPhase === 'recording'
+  const recTime = useRef<HTMLSpanElement>(null)
+  const card = useRef<string[] | undefined>(undefined)
+  const starting = useRef(false)
+  async function startRecording() {
+    if (recorder.current?.active || starting.current || !canvas.current) return
+    starting.current = true
+    card.current = undefined
+    const r = await Recorder.create(canvas.current, engine, song.title, session.visualDelay())
+    starting.current = false
+    if (!r) return
+    if (!canvas.current) { void r.stop(); return } // 권한 창이 떠 있는 동안 화면을 나갔다
+    recorder.current = r
+    r.run(session.state === 'playing')
+  }
+  const stopRecording = () => { void recorder.current?.stop() }
+  /** 곡이 끝나면 결과를 3초 보여 주고 저장한다 */
+  function endCard() {
+    const r = recorder.current
+    if (!r?.active || card.current) return
+    const s = session.stats
+    card.current = session.judge
+      ? [song.title, `${rank(s)}  ${s.score.toLocaleString()}`, `${s.accuracy.toFixed(2)}% · 최대 콤보 ${s.maxCombo}${s.total > 0 && s.MISS === 0 ? ' · FULL COMBO' : ''}`]
+      : [song.title, '연주 끝']
+    window.setTimeout(() => void r.stop(), 3000)
   }
   const [saveNote, setSaveNote] = useState('')
   function saveBest() {
@@ -181,6 +212,11 @@ export function PlayScreen({ meta, song, req, audioProgress, onExit }: {
       raf = requestAnimationFrame(frame)
       session.tick()
       r.draw(session, input.pressed, getSettings())
+      const rec = recorder.current
+      if (rec?.active) {
+        rec.frame(card.current)
+        if (recTime.current) recTime.current.textContent = fmtTime(rec.seconds)
+      }
       const pos = Math.max(0, session.position())
       bar.current?.style.setProperty('--p', String(Math.min(1, pos / song.duration)))
       const text = fmtTime(pos)
@@ -193,7 +229,7 @@ export function PlayScreen({ meta, song, req, audioProgress, onExit }: {
   }, [session, song, input])
 
   useEffect(() => {
-    const hide = () => { if (document.hidden) { session.pause(); input.clear(); pointers.current.clear(); engine.allOff(); engine.suspend() } }
+    const hide = () => { if (document.hidden) { stopRecording(); session.pause(); input.clear(); pointers.current.clear(); engine.allOff(); engine.suspend() } }
     // 전화 등으로 오디오가 끊기면 노트도 멈춘다
     const state = () => { if (engine.ctx.state !== 'running') session.pause() }
     document.addEventListener('visibilitychange', hide)
@@ -201,6 +237,7 @@ export function PlayScreen({ meta, song, req, audioProgress, onExit }: {
     return () => {
       document.removeEventListener('visibilitychange', hide)
       engine.ctx.removeEventListener('statechange', state)
+      stopRecording()
       session.pause()
       engine.allOff()
     }
@@ -210,7 +247,7 @@ export function PlayScreen({ meta, song, req, audioProgress, onExit }: {
   const auto = useRef(false)
   useEffect(() => {
     if (!ready || auto.current) return
-    const t = window.setTimeout(() => { auto.current = true; void play() }, 500) // 가로 전환이 끝난 뒤 시작
+    const t = window.setTimeout(() => { auto.current = true; void (async () => { if (req.record) await startRecording(); await play() })() }, 500) // 가로 전환이 끝난 뒤 시작
     return () => clearTimeout(t)
   }, [ready])
 
@@ -261,6 +298,9 @@ export function PlayScreen({ meta, song, req, audioProgress, onExit }: {
         <span className="time"><span ref={clock}>0:00</span>/{fmtTime(song.duration)}</span>
         <button className={`chip${loop || marking !== null ? ' on' : ''}`} onClick={markLoop} aria-label="구간 반복">{loop ? 'A-B ✕' : marking !== null ? 'B 지정' : 'A-B'}</button>
         <button className="chip" onClick={() => setDrawer(true)} aria-label="재생 속도">{session.opt.rate.toFixed(2)}x</button>
+        <button className={`icon-btn rec${recording ? ' on' : ''}`} aria-label={recording ? '녹화 끝내고 저장' : '녹화 시작'} aria-pressed={recording} disabled={recordPhase === 'saving'} onClick={() => recording ? stopRecording() : void startRecording()}>
+          <Icon name="rec" />{recording && <span ref={recTime}>0:00</span>}
+        </button>
         <IconButton icon={sound ? 'sound' : 'mute'} label={sound ? '기기 피아노 소리 끄기' : '기기 피아노 소리 켜기'} active={sound} onClick={() => setManual(!sound)} />
         <IconButton icon="metro" label="메트로놈" active={settings.metronome} onClick={() => setSettings({ metronome: !settings.metronome })} />
         <IconButton icon="gear" label="연주 옵션" onClick={() => { pause(); setDrawer(true) }} />

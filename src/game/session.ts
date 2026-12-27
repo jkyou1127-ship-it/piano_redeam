@@ -89,6 +89,9 @@ export class GameSession {
     return base - lead * this.opt.rate
   }
 
+  /** 화면이 소리 예약보다 늦게 그려지는 시간(초) */
+  visualDelay() { return this.lag }
+
   private get lag() {
     // 연습 모드는 사용자가 박자를 정하므로 출력 지연 보정이 필요 없다
     return this.opt.mode === 'practice' ? 0 : this.clock.latency() + this.opt.offset

@@ -93,6 +93,19 @@ async function main() {
   console.log('연주 화면', view)
   if (!(view[0] > view[1])) throw new Error('연주 화면이 가로로 전환되지 않았습니다')
 
+  // 녹화 → 갤러리 저장. 영상·소리 내용은 ffmpeg로 따로 확인한다
+  await click('녹화 시작')
+  await until('녹화 진행', () => js(`(() => { const e = document.querySelector('.notice'); if (e) throw new Error(e.innerText); return document.querySelector('.rec')?.innerText.trim() >= '0:06' })()`))
+  await click('녹화 끝내고 저장')
+  const notice = await until('녹화 저장', () => js(`(() => { const t = document.querySelector('.notice')?.innerText ?? ''; return t.includes('저장하는 중') ? '' : t })()`))
+  console.log('녹화', notice.replace(/\n+/g, ' | '))
+  if (!notice.includes('녹화를 저장했습니다')) throw new Error(notice)
+  shot('2b-recorded')
+  const file = adb('shell', 'ls', '/sdcard/Movies/NeonPiano/').toString().trim()
+  console.log('갤러리 파일', file)
+  if (!/^[^\n]+\.(mp4|webm)$/.test(file)) throw new Error('갤러리에 녹화 파일이 하나가 아닙니다')
+  writeFileSync('smoke/recording.video', adb('exec-out', `cat '/sdcard/Movies/NeonPiano/${file}'`))
+
   await until('앱 창 포커스', () => focus().includes(PKG), 20000)
   adb('shell', 'input', 'keyevent', 'KEYCODE_BACK') // 일시정지
   await until('뒤로가기 → 일시정지', () => js(`!!document.querySelector('.bigplay')`))

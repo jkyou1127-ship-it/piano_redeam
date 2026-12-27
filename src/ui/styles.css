@@ -129,3 +129,8 @@ h3 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 8px 0; }
 .sheet .btn + .muted, .stack { margin-top: 10px; }
 .update { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; padding: 10px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--cyan); }
 .update span { flex: 1; font-size: 14px; }
+.icon-btn.rec.on { width: auto; display: flex; align-items: center; gap: 4px; padding: 0 8px; color: var(--red); filter: none; font-size: 12px; font-variant-numeric: tabular-nums; }
+.icon-btn.rec.on svg { fill: currentColor; }
+.icon-btn:disabled { opacity: .4; }
+.notice { position: fixed; z-index: 50; left: 50%; top: calc(54px + var(--safe-area-inset-top, env(safe-area-inset-top))); transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; border-radius: 14px; background: #1a1f45; border: 1px solid var(--line); font-size: 14px; }
+.notice .btn { min-height: 40px; padding: 0 14px; }

@@ -39,6 +39,8 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 9 이하에서 녹화 영상을 갤러리에 저장할 때만 필요 -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <!-- 앱 안에서 새 버전 설치 화면을 열기 위해 필요 -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 

@@ -12,6 +12,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(NativeMidiPlugin.class);
         registerPlugin(UpdaterPlugin.class);
+        registerPlugin(VideoSaverPlugin.class);
         super.onCreate(savedInstanceState);
     }
 

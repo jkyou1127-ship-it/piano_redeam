@@ -8,9 +8,10 @@ import { getSettings } from '../storage/settings'
 import { checkUpdate } from '../update'
 import { Library } from './Library'
 import { PlayScreen } from './PlayScreen'
+import { RecordNotice } from './RecordNotice'
 import { SongSetup } from './SongSetup'
 
-export interface PlayRequest { mode: Mode; roles: Role[]; rate: number }
+export interface PlayRequest { mode: Mode; roles: Role[]; rate: number; record: boolean }
 type Screen =
   | { at: 'library' }
   | { at: 'setup'; meta: SongMeta; song: Song }
@@ -35,11 +36,16 @@ export function App() {
     return () => document.removeEventListener('visibilitychange', again)
   }, [])
 
+  return <>{view()}<RecordNotice /></>
+
+  function view() {
   if (screen.at === 'library') return <Library onOpen={(meta, song) => setScreen({ at: 'setup', meta, song })} />
   if (screen.at === 'setup') return (
     <SongSetup meta={screen.meta} base={screen.song} onBack={() => setScreen({ at: 'library' })}
       onStart={(req, song, meta) => { void getEngine().resume(); setScreen({ at: 'play', meta, song, base: screen.song, req }) }} />
   )
+  const { base } = screen
   return <PlayScreen key={screen.req.mode} meta={screen.meta} song={screen.song} req={screen.req} audioProgress={audio}
-    onExit={meta => setScreen({ at: 'setup', meta, song: screen.base })} />
+    onExit={meta => setScreen({ at: 'setup', meta, song: base })} />
+  }
 }
