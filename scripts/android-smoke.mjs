@@ -25,20 +25,29 @@ let probe = null
 /** 앱을 켜고 WebView에 접속해 JS 실행 함수를 돌려준다 */
 async function launch() {
   adb('shell', 'am', 'start', '-W', '-n', `${PKG}/.MainActivity`)
-  const target = await until('WebView 접속', async () => {
+  // 첫 실행 직후에는 WebView가 다시 만들어지며 연결이 끊길 수 있어, 첫 응답을 받을 때까지 다시 접속한다
+  return probe = await until('WebView 접속', async () => {
     const pid = adb('shell', 'pidof', PKG).toString().trim()
     adb('forward', 'tcp:9333', `localabstract:webview_devtools_remote_${pid}`)
     const list = await (await fetch('http://127.0.0.1:9333/json')).json()
-    return list.find(t => t.type === 'page' && t.url.startsWith('https://localhost'))
+    const target = list.find(t => t.type === 'page' && t.url.startsWith('https://localhost'))
+    if (!target) return null
+    const js = await connect(target.webSocketDebuggerUrl)
+    return await js(`document.readyState === 'complete' && !!document.querySelector('.top')`) ? js : null
   })
-  const ws = new WebSocket(target.webSocketDebuggerUrl)
-  await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no })
-  let id = 0
+}
+
+async function connect(url) {
+  const ws = new WebSocket(url)
+  await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error('WebView 연결 실패')) })
+  let id = 0, closed = false
   const waiting = new Map()
-  ws.onmessage = m => { const d = JSON.parse(m.data); waiting.get(d.id)?.(d); waiting.delete(d.id) }
-  return probe = async expression => {
+  ws.onmessage = m => { const d = JSON.parse(m.data); waiting.get(d.id)?.ok(d); waiting.delete(d.id) }
+  ws.onclose = () => { closed = true; for (const w of waiting.values()) w.no(new Error('WebView 연결이 끊겼습니다 (앱이 종료됐을 수 있음)')); waiting.clear() }
+  return async expression => {
+    if (closed) throw new Error('WebView 연결이 끊겼습니다 (앱이 종료됐을 수 있음)')
     const n = ++id
-    const r = await new Promise(ok => { waiting.set(n, ok); ws.send(JSON.stringify({ id: n, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true, userGesture: true } })) })
+    const r = await new Promise((ok, no) => { waiting.set(n, { ok, no }); ws.send(JSON.stringify({ id: n, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true, userGesture: true } })) })
     if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description ?? r.result.exceptionDetails.text)
     return r.result.result.value
   }
@@ -91,6 +100,7 @@ async function main() {
   shot('2-play')
   const view = await js(`[innerWidth, innerHeight, document.querySelector('canvas').width]`)
   console.log('연주 화면', view)
+  console.log('초당 프레임', await js(`new Promise(ok => { let n = 0; const t = performance.now(); const f = () => { n++; performance.now() - t > 2000 ? ok(n / 2) : requestAnimationFrame(f) }; f() })`))
   if (!(view[0] > view[1])) throw new Error('연주 화면이 가로로 전환되지 않았습니다')
 
   // 녹화 → 갤러리 저장. 영상·소리 내용은 ffmpeg로 따로 확인한다
