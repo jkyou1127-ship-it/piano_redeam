@@ -115,8 +115,8 @@ async function main() {
   shot('3-after-restart')
 
   // 자동 업데이트: 최신 릴리스를 앱이 직접 내려받아 검증하고 설치 화면을 여는지 (릴리스가 없으면 건너뜀)
-  const rel = await js(`fetch('https://api.github.com/repos/jkyou1127-ship-it/piano_redeam/releases?per_page=20').then(r => r.json())
-    .then(l => Array.isArray(l) ? l.filter(r => /^build-\\d+$/.test(r.tag_name)).map(r => ({ code: Number(r.tag_name.slice(6)), url: r.assets[0]?.browser_download_url, sha256: r.assets[0]?.digest?.slice(7) }))[0] ?? null : { limited: l.message })`)
+  const { rel } = await until('릴리스 목록', async () => ({ rel: await js(`fetch('https://api.github.com/repos/jkyou1127-ship-it/piano_redeam/releases?per_page=20').then(r => r.json())
+    .then(l => Array.isArray(l) ? l.filter(r => /^build-\\d+$/.test(r.tag_name)).map(r => ({ code: Number(r.tag_name.slice(6)), url: r.assets[0]?.browser_download_url, sha256: r.assets[0]?.digest?.slice(7) }))[0] ?? null : { limited: l.message })`) }))
   if (!rel || rel.limited) { console.log('업데이트 검사 건너뜀', JSON.stringify(rel)); return }
   const bad = await js(`Capacitor.Plugins.Updater.download({ url: '${rel.url}', sha256: '${'0'.repeat(64)}', versionCode: ${rel.code} }).then(() => 'accepted', e => e.message)`)
   if (!bad.includes('손상')) throw new Error(`해시가 다른 파일을 거부하지 않았습니다: ${bad}`)
